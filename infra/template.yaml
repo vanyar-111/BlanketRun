@@ -1,0 +1,180 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Blanket Run — Winter donation coordination platform (API Gateway HTTP API, Python Lambda, DynamoDB)
+
+Parameters:
+  AllowedOrigin:
+    Type: String
+    Default: "*"
+    Description: Allowed CORS origin (set to your AWS Amplify app URL after frontend deployment)
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 10
+    MemorySize: 256
+
+Resources:
+  LocationsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-locations"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: location_id
+          AttributeType: S
+        - AttributeName: location_type
+          AttributeType: S
+        - AttributeName: name
+          AttributeType: S
+      KeySchema:
+        - AttributeName: location_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: TypeIndex
+          KeySchema:
+            - AttributeName: location_type
+              KeyType: HASH
+            - AttributeName: name
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  PickupsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-pickups"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pickup_id
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+        - AttributeName: created_at
+          AttributeType: S
+        - AttributeName: volunteer_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pickup_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: StatusCreatedIndex
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: created_at
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: VolunteerStatusIndex
+          KeySchema:
+            - AttributeName: volunteer_id
+              KeyType: HASH
+            - AttributeName: created_at
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  BlanketRunHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref AllowedOrigin
+        AllowMethods:
+          - GET
+          - POST
+          - PATCH
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+
+  BlanketRunApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/src
+      Handler: blanket_run.handlers.api.lambda_handler
+      Description: Handles all Blanket Run coordination API routes
+      Environment:
+        Variables:
+          LOCATIONS_TABLE_NAME: !Ref LocationsTable
+          PICKUPS_TABLE_NAME: !Ref PickupsTable
+          ALLOWED_ORIGIN: !Ref AllowedOrigin
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref LocationsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PickupsTable
+      Events:
+        HealthCheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /health
+            Method: GET
+        ListLocations:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /locations
+            Method: GET
+        CreateLocation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /locations
+            Method: POST
+        GetLocation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /locations/{location_id}
+            Method: GET
+        UpdateShelterNeeds:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /locations/{location_id}/needs
+            Method: PATCH
+        ListPickups:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /pickups
+            Method: GET
+        CreatePickup:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /pickups
+            Method: POST
+        GetPickup:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /pickups/{pickup_id}
+            Method: GET
+        ClaimPickup:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /pickups/{pickup_id}/claim
+            Method: POST
+        UpdatePickupStatus:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunHttpApi
+            Path: /pickups/{pickup_id}/status
+            Method: POST
+
+Outputs:
+  ApiBaseUrl:
+    Description: Base URL for the API Gateway HTTP API (set as VITE_API_BASE_URL in Amplify)
+    Value: !Sub "https://${BlanketRunHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  LocationsTableName:
+    Description: DynamoDB table for Collection Centres and Shelters
+    Value: !Ref LocationsTable
+  PickupsTableName:
+    Description: DynamoDB table for Donation Pickups
+    Value: !Ref PickupsTable
