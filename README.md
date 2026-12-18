@@ -48,7 +48,13 @@ python -m venv .venv
 .venv\Scripts\python.exe -m pytest
 ```
 
-### 2. Run Full-Stack Locally
+### 2. Run Full-Stack Locally (One Command)
+
+```powershell
+.\start-demo.ps1
+```
+
+Or run them in two terminals:
 
 Terminal 1 (seeded local API on `http://127.0.0.1:8000` using the exact Lambda handler):
 
@@ -63,6 +69,21 @@ Terminal 2 (React + Vite frontend on `http://localhost:5173`):
 pnpm --dir frontend install
 pnpm --dir frontend run dev
 ```
+
+While running, test the double-claim `409 Conflict` race guard live in another terminal:
+
+```powershell
+.venv\Scripts\python.exe scripts/demo_race_condition.py
+```
+
+### 3. Local AWS SAM Validation & Build (No AWS Account Required)
+
+```powershell
+sam validate -t infra/template.yaml --lint
+sam build -t infra/template.yaml
+```
+
+See [SUBMISSION_GUIDE.md](SUBMISSION_GUIDE.md) for the 3-minute demo outline and hackathon writeup template.
 
 ## Deploying to AWS (When Ready)
 
