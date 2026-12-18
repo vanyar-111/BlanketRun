@@ -1,0 +1,2 @@
+# AWS Lambda Python 3.12 runtime already provides boto3 and botocore.
+# Keep external runtime dependencies empty unless needed to simplify ZIP packaging.
