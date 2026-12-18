@@ -5,7 +5,7 @@ applications:
       phases:
         preBuild:
           commands:
-            - corepack enable
+            - npm install -g pnpm@10
             - pnpm install --frozen-lockfile
         build:
           commands:
